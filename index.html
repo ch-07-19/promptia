@@ -878,6 +878,104 @@
     .compare-content-box.bad { border-left-color: #ef4444; }
     .compare-content-box.good { border-left-color: #10b981; }
 
+    /* 프롬프트 부품 찾기 (Robotics Lab 'Find the part' 아이디어 적용) */
+    .hunt-mission {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--navy-primary);
+      color: #fff;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .hunt-mission .hunt-target {
+      background: #fff;
+      color: var(--navy-primary);
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin: 0 2px;
+    }
+    .hunt-progress { font-size: 12px; color: #cbd5e1; font-weight: 600; }
+    .hunt-board {
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .hunt-board-label {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+    .hunt-part {
+      position: relative;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 2px dashed #334155;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: monospace;
+      font-size: 13.5px;
+      line-height: 1.55;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: pre-wrap;
+      width: 100%;
+    }
+    .hunt-part:hover { border-color: #60a5fa; background: #24324a; }
+    .hunt-part.found {
+      border: 2px solid #10b981;
+      background: #064e3b;
+      color: #d1fae5;
+      cursor: default;
+    }
+    .hunt-part.wrong {
+      border: 2px solid #ef4444;
+      background: #450a0a;
+      animation: huntShake 0.35s;
+    }
+    .hunt-part .hunt-badge {
+      display: inline-block;
+      font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      background: #10b981;
+      color: #fff;
+      padding: 2px 7px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+    }
+    @keyframes huntShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .hunt-feedback {
+      font-size: 13.5px;
+      line-height: 1.55;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--bg-gray);
+      border: 1px solid var(--border-gray);
+      color: var(--text-sub);
+      margin-bottom: 12px;
+      min-height: 46px;
+    }
+    .hunt-feedback.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .hunt-feedback.no { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .hunt-feedback.done { background: #eff6ff; border-color: #bfdbfe; color: var(--navy-primary); font-weight: 700; }
+
     /* ----------------------------------------------------
        9. Subpage 4: Developer Page
     ---------------------------------------------------- */
@@ -1165,6 +1263,25 @@
             <button class="toggle-btn" id="btnToggleGood" onclick="toggleCompare('good')">✨ 완벽한 프롬프트 (Good)</button>
           </div>
           <div class="compare-content-box bad" id="compareDisplay"></div>
+        </div>
+      </div>
+
+      <div class="edu-section">
+        <h3>3. 프롬프트 부품 찾기 🔍</h3>
+        <p style="font-size:13.5px; color:var(--text-sub); margin-bottom:12px;">
+          아래 프롬프트는 4개의 부품으로 조립되어 있어요. 미션에 나온 부품이 어디 있는지 직접 찾아 눌러 보세요.
+        </p>
+        <div class="compare-container">
+          <div class="hunt-mission">
+            <span id="huntMissionText">미션을 불러오는 중...</span>
+            <span class="hunt-progress" id="huntProgress"></span>
+          </div>
+          <div class="hunt-board" id="huntBoard"></div>
+          <div class="hunt-feedback" id="huntFeedback">부품을 눌러 보세요.</div>
+          <div class="action-button-group">
+            <button class="btn-sub primary-sub" id="huntNextBtn" style="display:none;" onclick="nextHuntMission()">다음 부품 찾기 →</button>
+            <button class="btn-sub" onclick="startHunt(true)">↺ 다른 프롬프트로 다시 하기</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1842,6 +1959,128 @@ ${keywords}
       `;
     }
 
+    /* ====================================================
+       6. 프롬프트 부품 찾기 (Robotics Lab 'Find the part' 아이디어)
+    ==================================================== */
+    const PART_INFO = {
+      context:     { name: "문맥 (Context)",          tip: "AI에게 맡긴 역할·대상을 정해 주는 부품이에요." },
+      instruction: { name: "지시 (Instruction)",      tip: "AI가 실제로 해야 할 작업을 말하는 부품이에요." },
+      data:        { name: "데이터 (Input Data)",     tip: "AI가 다룰 재료(예시, 코드, 키워드)를 주는 부품이에요." },
+      format:      { name: "형식 (Output Format)",    tip: "답을 어떤 모양(분량, 표, 목록)으로 받을지 정하는 부품이에요." }
+    };
+
+    const huntSamples = [
+      {
+        title: "초등 과학 설명 프롬프트",
+        parts: [
+          { type: "context",     text: "너는 초등학교 5학년 과학을 가르치는 다정한 선생님이야." },
+          { type: "instruction", text: "빛의 굴절이 무엇인지 학생들이 이해할 수 있게 설명해 줘." },
+          { type: "data",        text: "'물컵 속 빨대가 꺾여 보이는 현상'과 '돋보기' 예시를 꼭 넣어 줘." },
+          { type: "format",      text: "3문단 이내로 쓰고, 마지막에 확인 질문 2개를 번호 목록으로 붙여 줘." }
+        ]
+      },
+      {
+        title: "코드 디버깅 프롬프트",
+        parts: [
+          { type: "instruction", text: "아래 자바스크립트 코드에서 버그를 찾아 고쳐 줘." },
+          { type: "data",        text: "for (let i = 0; i <= arr.length; i++) {\n  sum += arr[i];\n}" },
+          { type: "context",     text: "나는 코딩을 처음 배우는 대학교 1학년이고, 너는 친절한 10년 차 개발자 멘토야." },
+          { type: "format",      text: "고친 코드와, 바뀐 줄마다 이유를 2열짜리 표로 정리해 줘." }
+        ]
+      }
+    ];
+
+    let huntState = { sampleIdx: 0, missions: [], step: 0, tries: 0, found: [] };
+
+    function shuffleArr(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function startHunt(nextSample) {
+      if (nextSample) huntState.sampleIdx = (huntState.sampleIdx + 1) % huntSamples.length;
+      huntState.missions = shuffleArr(["context", "instruction", "data", "format"]);
+      huntState.step = 0;
+      huntState.tries = 0;
+      huntState.found = [];
+      renderHuntBoard();
+      renderHuntMission();
+      setHuntFeedback("", "부품을 눌러 보세요.");
+    }
+
+    function renderHuntBoard() {
+      const sample = huntSamples[huntState.sampleIdx];
+      const board = document.getElementById('huntBoard');
+      board.innerHTML = `<div class="hunt-board-label">📄 ${sample.title}</div>` +
+        sample.parts.map((p, i) => {
+          const isFound = huntState.found.includes(p.type);
+          const safe = p.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          return `<button class="hunt-part ${isFound ? 'found' : ''}" id="huntPart_${i}" onclick="checkHuntPart(${i})">${isFound ? `<span class="hunt-badge">✓ ${PART_INFO[p.type].name}</span>\n` : ''}${safe}</button>`;
+        }).join('');
+    }
+
+    function renderHuntMission() {
+      const target = huntState.missions[huntState.step];
+      document.getElementById('huntMissionText').innerHTML =
+        `미션: <span class="hunt-target">${PART_INFO[target].name}</span> 부품을 찾아 눌러 보세요`;
+      document.getElementById('huntProgress').textContent = `${huntState.step + 1} / 4`;
+      document.getElementById('huntNextBtn').style.display = 'none';
+    }
+
+    function setHuntFeedback(kind, html) {
+      const fb = document.getElementById('huntFeedback');
+      fb.className = "hunt-feedback" + (kind ? " " + kind : "");
+      fb.innerHTML = html;
+    }
+
+    function checkHuntPart(idx) {
+      if (huntState.step >= 4) return;
+      const part = huntSamples[huntState.sampleIdx].parts[idx];
+      const target = huntState.missions[huntState.step];
+
+      if (huntState.found.includes(part.type)) {
+        setHuntFeedback("", "이미 찾은 부품이에요. 아직 초록색이 아닌 부분을 살펴보세요.");
+        return;
+      }
+      if (document.getElementById('huntNextBtn').style.display !== 'none') {
+        setHuntFeedback("ok", "이번 부품은 이미 찾았어요! <strong>다음 부품 찾기</strong>를 눌러 주세요.");
+        return;
+      }
+
+      huntState.tries++;
+
+      if (part.type === target) {
+        huntState.found.push(part.type);
+        renderHuntBoard();
+        if (huntState.found.length === 4) {
+          huntState.step = 4;
+          document.getElementById('huntMissionText').textContent = "🎉 4개 부품을 모두 찾았어요!";
+          document.getElementById('huntProgress').textContent = "완료";
+          setHuntFeedback("done", `정답! ${PART_INFO[target].tip}<br>총 ${huntState.tries}번 눌러서 프롬프트를 완전히 분해했어요. 이제 Promptia Lab에서 4개 부품을 직접 조립해 보세요.`);
+        } else {
+          setHuntFeedback("ok", `⭕ 정답! ${PART_INFO[target].tip}`);
+          document.getElementById('huntNextBtn').style.display = 'inline-flex';
+        }
+      } else {
+        const el = document.getElementById(`huntPart_${idx}`);
+        el.classList.remove('wrong');
+        void el.offsetWidth; // 애니메이션 재시작
+        el.classList.add('wrong');
+        setTimeout(() => el.classList.remove('wrong'), 700);
+        setHuntFeedback("no", `❌ 아쉬워요. 방금 누른 곳은 <strong>${PART_INFO[part.type].name}</strong> 부품이에요.<br>힌트: ${PART_INFO[target].tip}`);
+      }
+    }
+
+    function nextHuntMission() {
+      huntState.step++;
+      renderHuntMission();
+      setHuntFeedback("", "다음 부품을 찾아 눌러 보세요.");
+    }
+
     // 10초마다 자동 백그라운드 동기화 (타 기기 작성글 수신)
     setInterval(() => {
       fetchFromSupabase();
@@ -1850,6 +2089,7 @@ ${keywords}
     window.addEventListener('DOMContentLoaded', () => {
       initLibrary();
       toggleCompare('bad');
+      startHunt(false);
     });
   </script>
 </body>
